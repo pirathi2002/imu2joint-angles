@@ -95,21 +95,85 @@ clinical validation.
 
 <!-- RESULTS -->
 
-*Results have not been filled in yet. They are produced by `scripts/run_all.py` and written to
-`results/`:*
+Full run on a Google Colab T4 GPU (18.4 min, `python scripts/run_all.py`). Test set: 6 held-out
+CMU performers (26 trials, both arms, 14.6 min per arm). Values are mean ± SD over 3 seeds; RMSE
+in degrees. All raw numbers are in `results/`.
 
-| File | Content |
-|---|---|
-| `results/summary_models_all_sensors.csv` | ridge vs TCN vs bi-LSTM, all five sensors, mean ± SD over seeds |
-| `results/summary_sensor_subsets.csv` | per-subset RMSE per DOF, ridge and TCN |
-| `results/summary_dropout.csv` | RMSE vs number of sensors available at test, with/without dropout training |
-| `results/summary_placement.csv` | RMSE vs mounting rotation / position shift |
-| `results/*_subsets.csv`, `dropout_robustness.csv`, `placement_robustness.csv`, `lstm_full.csv` | per-seed raw results |
-| `results/dataset_summary.csv`, `results/split.json` | dataset statistics and the subject split |
-| `results/figures/rmse_vs_n_sensors.png` | accuracy vs number of sensors |
-| `results/figures/per_dof_rmse_heatmap.png`, `per_dof_rmse_all_sensors.png` | per-DOF errors |
-| `results/figures/dropout_robustness.png`, `placement_robustness.png` | robustness |
-| `results/figures/example_trace.png` | predicted vs true angles on a median-length test sequence |
+### 1. Model comparison, all five sensors
+
+| Model | Sh. flexion | Sh. abduction | Sh. int. rotation | Elbow flexion | Forearm pron. | Mean RMSE | Mean r |
+|---|---|---|---|---|---|---|---|
+| Ridge (lagged features) | 18.9 ± 0.1 | 13.8 ± 0.1 | 26.0 ± 0.1 | 15.7 ± 0.1 | 17.9 ± 0.0 | 18.4 ± 0.0 | 0.76 |
+| bi-LSTM | 16.1 ± 0.6 | 12.6 ± 0.5 | 22.5 ± 0.5 | 8.7 ± 0.4 | 9.8 ± 0.1 | 13.9 ± 0.4 | 0.86 |
+| **TCN** | **15.2 ± 0.2** | **11.7 ± 0.4** | **22.3 ± 0.4** | **8.1 ± 0.4** | **8.7 ± 0.2** | **13.2 ± 0.3** | **0.87** |
+
+The TCN lowers the mean error by 28 % compared with ridge regression. Elbow flexion and forearm
+pronation are estimated to about 8-9 deg; shoulder internal rotation is the hardest DOF (22 deg),
+as expected for an axial rotation that is weakly visible in accelerometer and gyroscope signals.
+
+![RMSE vs number of sensors](results/figures/rmse_vs_n_sensors.png)
+
+### 2. How many sensors, and where
+
+Best subset of each size (TCN):
+
+| Sensors | Set | Mean RMSE | Shoulder flex. | Elbow flex. | Forearm pron. |
+|---|---|---|---|---|---|
+| 1 | F | 22.1 ± 0.1 | 30.4 | 19.6 | 17.2 |
+| 2 | U F | 16.6 ± 0.1 | 26.0 | 7.2 | 7.9 |
+| 3 | **T U F** | **12.8 ± 0.1** | 14.5 | 7.7 | 8.6 |
+| 4 | T U F H | 13.1 ± 0.2 | 15.0 | 7.6 | 8.3 |
+| 5 | P T U F H | 13.2 ± 0.3 | 15.2 | 8.1 | 8.7 |
+
+- **Three sensors (thorax, upper arm, forearm) are as accurate as all five.** The hand and pelvis
+  sensors add nothing for these five DOFs.
+- **The distal joints need the two sensors that span them**: upper arm + forearm alone already gives
+  the best elbow (7.2 deg) and forearm (7.9 deg) errors.
+- **The shoulder needs a thorax reference**: adding T to U F drops shoulder-flexion error from 26.0
+  to 14.5 deg. Without T, the network has no reference for thoracohumeral rotation.
+- The gap between ridge and TCN grows with more sensors (18.4 vs 12.8 deg at 3 sensors), so the
+  deep model is better at combining information across segments.
+
+### 3. Robustness to missing sensors
+
+A TCN trained on all five sensors, tested with sensors removed (mean over all subsets of each size):
+
+| Sensors still available | Trained without dropout | Trained with sensor dropout (p = 0.3) |
+|---|---|---|
+| 5 | **13.2 ± 0.3** | 15.5 ± 0.1 |
+| 4 | 22.0 ± 7.2 | **17.4 ± 2.3** |
+| 3 | 28.6 ± 6.3 | **19.9 ± 3.0** |
+| 2 | 33.1 ± 4.0 | **23.1 ± 3.6** |
+| 1 | 35.5 ± 2.0 | **27.1 ± 3.8** |
+
+Sensor-dropout training cuts the error by 21-30 % whenever one or more sensors are missing, at a
+cost of 2.3 deg when all are present. It also makes the error far less dependent on *which* sensor
+is lost (SD across subsets 2.3 vs 7.2 deg with four sensors). A dedicated model per subset remains
+the most accurate option (figure below), so a single dropout-trained model is a trade of accuracy
+for one model that degrades gracefully.
+
+![Dropout robustness](results/figures/dropout_robustness.png)
+
+### 4. Robustness to sensor misplacement
+
+| Perturbation at test | Nominal TCN | Placement-augmented TCN |
+|---|---|---|
+| none | **13.2** | 15.8 |
+| 10 deg mounting rotation | 16.1 | 16.2 |
+| 20 deg | 21.8 | **17.6** |
+| 30 deg | 27.7 | **19.8** |
+| 45 deg | 35.3 | **24.3** |
+| 6 cm position shift | **13.7** | 15.9 |
+
+Shifting a sensor along its segment by up to 6 cm barely matters (+0.5 deg), but **rotating it on
+the skin does**: 20 deg of mounting error adds 8.6 deg of RMSE to the nominal model. Training with
+random mounting rotations removes most of that sensitivity (+1.8 deg at 20 deg), again at a small
+cost on perfectly placed sensors. In practice this argues for orientation-robust training or a
+short calibration pose, rather than precise placement along the segment.
+
+![Placement robustness](results/figures/placement_robustness.png)
+
+![Example trace](results/figures/example_trace.png)
 
 ## Limitations
 

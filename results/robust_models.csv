@@ -1,0 +1,7 @@
+model,sensors,n_sensors,seed,train_aug,rmse_shoulder_flexion,rmse_shoulder_abduction,rmse_shoulder_int_rotation,rmse_elbow_flexion,rmse_forearm_pronation,rmse_mean,r_shoulder_flexion,r_shoulder_abduction,r_shoulder_int_rotation,r_elbow_flexion,r_forearm_pronation,r_mean,shoulder_geodesic_rms
+tcn,PTUFH,5,0,dropout,17.664,13.323,23.31,11.275,12.039,15.522,0.8983,0.6529,0.7125,0.9487,0.9168,0.8258,25.673
+tcn,PTUFH,5,0,placement,17.178,12.839,23.101,10.914,13.727,15.552,0.9095,0.6824,0.7184,0.9515,0.8934,0.831,25.814
+tcn,PTUFH,5,1,dropout,17.719,12.685,23.258,11.287,12.311,15.452,0.902,0.6854,0.7158,0.9485,0.9136,0.8331,25.418
+tcn,PTUFH,5,1,placement,17.974,12.982,23.45,10.847,14.046,15.86,0.9001,0.6727,0.7107,0.9522,0.8864,0.8244,25.991
+tcn,PTUFH,5,2,dropout,17.303,13.239,23.663,11.404,12.237,15.569,0.9031,0.6553,0.7037,0.948,0.9122,0.8245,26.026
+tcn,PTUFH,5,2,placement,17.519,13.085,23.441,10.997,14.266,15.862,0.9074,0.6735,0.7092,0.9508,0.8823,0.8246,26.249
